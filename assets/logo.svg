@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="160" viewBox="0 0 760 160" role="img" aria-label="sprite-foundry">
+  <defs>
+    <radialGradient id="glowWarm" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff9a2e" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#ffb224" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowCool" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff6a00" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect x="0.75" y="0.75" width="758.5" height="158.5" rx="22" fill="#0d1117" stroke="#30363d" stroke-width="1.5" />
+
+  <circle cx="190" cy="65" r="56" fill="url(#glowWarm)" />
+  <circle cx="182" cy="104" r="58" fill="url(#glowCool)" />
+
+  <!-- Pixel anvil with a hot orange bar and flying sparks -->
+  <g shape-rendering="crispEdges">
+    <!-- sparks above the hot bar -->
+    <rect x="220" y="30" width="10" height="10" fill="#ffffff" />
+    <rect x="180" y="40" width="10" height="10" fill="#ffc04d" />
+    <rect x="200" y="40" width="10" height="10" fill="#ffb03c" />
+    <rect x="230" y="40" width="10" height="10" fill="#ff9022" />
+
+    <!-- glowing hot bar being forged -->
+    <rect x="170" y="60" width="10" height="10" fill="#ff9022" />
+    <rect x="180" y="60" width="10" height="10" fill="#ffb03c" />
+    <rect x="190" y="60" width="10" height="10" fill="#ffc04d" />
+    <rect x="200" y="60" width="10" height="10" fill="#ffb03c" />
+    <rect x="210" y="60" width="10" height="10" fill="#ff8519" />
+
+    <!-- anvil top slab with horn -->
+    <rect x="140" y="70" width="10" height="10" fill="#e2e9f1" />
+    <rect x="150" y="70" width="10" height="10" fill="#ffffff" />
+    <rect x="160" y="70" width="10" height="10" fill="#f2f5f9" />
+    <rect x="170" y="70" width="10" height="10" fill="#ffffff" />
+    <rect x="180" y="70" width="10" height="10" fill="#ffffff" />
+    <rect x="190" y="70" width="10" height="10" fill="#ffffff" />
+    <rect x="200" y="70" width="10" height="10" fill="#f2f5f9" />
+    <rect x="210" y="70" width="10" height="10" fill="#f2f5f9" />
+    <rect x="220" y="70" width="10" height="10" fill="#cfd9e5" />
+
+    <rect x="150" y="80" width="10" height="10" fill="#e2e9f1" />
+    <rect x="160" y="80" width="10" height="10" fill="#e2e9f1" />
+    <rect x="170" y="80" width="10" height="10" fill="#f2f5f9" />
+    <rect x="180" y="80" width="10" height="10" fill="#f2f5f9" />
+    <rect x="190" y="80" width="10" height="10" fill="#f2f5f9" />
+    <rect x="200" y="80" width="10" height="10" fill="#e2e9f1" />
+    <rect x="210" y="80" width="10" height="10" fill="#e2e9f1" />
+    <rect x="220" y="80" width="10" height="10" fill="#b5c0cf" />
+
+    <!-- waist -->
+    <rect x="170" y="90" width="10" height="10" fill="#b5c0cf" />
+    <rect x="180" y="90" width="10" height="10" fill="#cfd9e5" />
+    <rect x="190" y="90" width="10" height="10" fill="#cfd9e5" />
+    <rect x="200" y="90" width="10" height="10" fill="#b5c0cf" />
+
+    <!-- flared base -->
+    <rect x="160" y="100" width="10" height="10" fill="#cfd9e5" />
+    <rect x="170" y="100" width="10" height="10" fill="#e2e9f1" />
+    <rect x="180" y="100" width="10" height="10" fill="#f2f5f9" />
+    <rect x="190" y="100" width="10" height="10" fill="#f2f5f9" />
+    <rect x="200" y="100" width="10" height="10" fill="#e2e9f1" />
+    <rect x="210" y="100" width="10" height="10" fill="#b5c0cf" />
+
+    <rect x="150" y="110" width="10" height="10" fill="#b5c0cf" />
+    <rect x="160" y="110" width="10" height="10" fill="#e2e9f1" />
+    <rect x="170" y="110" width="10" height="10" fill="#ffffff" />
+    <rect x="180" y="110" width="10" height="10" fill="#f2f5f9" />
+    <rect x="190" y="110" width="10" height="10" fill="#f2f5f9" />
+    <rect x="200" y="110" width="10" height="10" fill="#e2e9f1" />
+    <rect x="210" y="110" width="10" height="10" fill="#cfd9e5" />
+    <rect x="220" y="110" width="10" height="10" fill="#b5c0cf" />
+  </g>
+
+  <text x="250" y="101" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5"><tspan fill="#9aa4b2">sprite</tspan><tspan fill="#6e7681">-</tspan><tspan fill="#f0f6fc">foundry</tspan></text>
+</svg>

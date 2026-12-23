@@ -1,0 +1,83 @@
+{
+  "name": "sprite-foundry",
+  "version": "1.0.0",
+  "description": "Turn raw asset sheets and game screenshots into palette-locked, grid-aligned, engine-ready sprite sheets in one offline pass. Built on sprite-lift and pixel-snap.",
+  "license": "MIT",
+  "author": "PIXLORA (https://pixlora.io.vn)",
+  "homepage": "https://github.com/choice369/sprite-foundry#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/choice369/sprite-foundry.git"
+  },
+  "bugs": {
+    "url": "https://github.com/choice369/sprite-foundry/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "sprite-foundry": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "sprite-sheet",
+    "asset-pipeline",
+    "sprite-foundry",
+    "sprite-extraction",
+    "pixel-art",
+    "pixel-art-converter",
+    "palette",
+    "quantization",
+    "sprite-lift",
+    "pixel-snap",
+    "game-assets",
+    "gamedev",
+    "png",
+    "cli",
+    "typescript"
+  ],
+  "dependencies": {
+    "commander": "^12.1.0",
+    "pixel-snap": "git+https://github.com/choice369/pixel-snap.git#946c82374206d8daabd3135c0069e9e890b4fcb7",
+    "sprite-lift": "git+https://github.com/choice369/sprite-lift.git#3b3d3589b4e36f23bef11bc7bde2a94b9869b02e"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.130",
+    "tsup": "^8.5.1",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  }
+}

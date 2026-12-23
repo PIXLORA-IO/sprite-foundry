@@ -4,13 +4,13 @@
   "description": "Turn raw asset sheets and game screenshots into palette-locked, grid-aligned, engine-ready sprite sheets in one offline pass. Built on sprite-lift and pixel-snap.",
   "license": "MIT",
   "author": "PIXLORA (https://pixlora.io.vn)",
-  "homepage": "https://github.com/choice369/sprite-foundry#readme",
+  "homepage": "https://github.com/PIXLORA-IO/sprite-foundry#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/choice369/sprite-foundry.git"
+    "url": "git+https://github.com/PIXLORA-IO/sprite-foundry.git"
   },
   "bugs": {
-    "url": "https://github.com/choice369/sprite-foundry/issues"
+    "url": "https://github.com/PIXLORA-IO/sprite-foundry/issues"
   },
   "type": "module",
   "main": "./dist/index.cjs",
@@ -70,8 +70,8 @@
   ],
   "dependencies": {
     "commander": "^12.1.0",
-    "pixel-snap": "git+https://github.com/choice369/pixel-snap.git#946c82374206d8daabd3135c0069e9e890b4fcb7",
-    "sprite-lift": "git+https://github.com/choice369/sprite-lift.git#3b3d3589b4e36f23bef11bc7bde2a94b9869b02e"
+    "pixel-snap": "git+https://github.com/PIXLORA-IO/pixel-snap.git#946c82374206d8daabd3135c0069e9e890b4fcb7",
+    "sprite-lift": "git+https://github.com/PIXLORA-IO/sprite-lift.git#3b3d3589b4e36f23bef11bc7bde2a94b9869b02e"
   },
   "devDependencies": {
     "@types/node": "^18.19.130",

@@ -45,7 +45,7 @@ npm install -g sprite-foundry
 npm install sprite-foundry
 ```
 
-`sprite-foundry` is the connector of the PIXLORA pixel-art toolchain: it runs [sprite-lift](https://github.com/choice369/sprite-lift) to lift clean cutouts off asset sheets and game scenes, then hands them to [pixel-snap](https://github.com/choice369/pixel-snap) for grid snapping, palette mapping, outlining, packing, and engine metadata. Both are included as dependencies, so one install brings the whole pipeline.
+`sprite-foundry` is the connector of the PIXLORA pixel-art toolchain: it runs [sprite-lift](https://github.com/PIXLORA-IO/sprite-lift) to lift clean cutouts off asset sheets and game scenes, then hands them to [pixel-snap](https://github.com/PIXLORA-IO/pixel-snap) for grid snapping, palette mapping, outlining, packing, and engine metadata. Both are included as dependencies, so one install brings the whole pipeline.
 
 ## Quick start
 
@@ -127,7 +127,7 @@ scene.png ─▶ scene cutouts ─▶ (same forge stages)
 
 `forgeSprites` runs these stages in order:
 
-1. **Extract** — `extractSprites` from `sprite-lift` runs with tight bounding boxes (`padding: 0`) so snapping and alignment are not thrown off by source padding; the run fails with `No sprites were extracted from the input image.` when nothing is found. Extraction options (`background`, `scene`, `group`, `minArea`, `innerTolerance`, `outerTolerance`, `removeLines`, `removeText`, `removePockets`, `namePrefix`) are passed straight through. See [sprite-lift's How it works](https://github.com/choice369/sprite-lift#how-it-works) for the sheet chrome, pocket, satellite, and scene heuristics.
+1. **Extract** — `extractSprites` from `sprite-lift` runs with tight bounding boxes (`padding: 0`) so snapping and alignment are not thrown off by source padding; the run fails with `No sprites were extracted from the input image.` when nothing is found. Extraction options (`background`, `scene`, `group`, `minArea`, `innerTolerance`, `outerTolerance`, `removeLines`, `removeText`, `removePockets`, `namePrefix`) are passed straight through. See [sprite-lift's How it works](https://github.com/PIXLORA-IO/sprite-lift#how-it-works) for the sheet chrome, pocket, satellite, and scene heuristics.
 2. **Resolve the snap grid** — every cutout is measured with `detectGrid` (pixel-snap), then the run uses a fixed size, one shared auto-detected size, or one detected size per sprite (see below).
 3. **Snap and clean alpha** — `snapToGrid` collapses each block with `mode` (`majority` or `center`) and `alphaThreshold`; `cleanAlpha` enforces crisp 1-bit transparency. Snapped dimensions are recorded per sprite.
 4. **Palette lock** — when a palette is given, it is resolved with `loadPalette`; when `colors` is given, one Median-Cut palette (named `median-cut`) is built from the opaque pixels of every snapped sprite. `mapToPalette` then maps every sprite with `metric`.

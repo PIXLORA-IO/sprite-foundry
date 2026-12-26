@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat&labelColor=30363d" alt="License: MIT" /></a>
-  <a href="https://www.npmjs.com/package/sprite-foundry"><img src="https://img.shields.io/npm/v/sprite-foundry?style=flat&label=npm&labelColor=30363d&color=cb3837" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/sprite-foundry"><img src="https://img.shields.io/badge/npm-not%20published%20yet-cb3837?style=flat&labelColor=30363d" alt="npm: not published yet" /></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D18-3fb950?style=flat&labelColor=30363d" alt="Node.js >= 18" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/dependencies-3-8b5cf6?style=flat&labelColor=30363d" alt="Dependencies: 3" /></a>
 </p>
@@ -34,20 +34,26 @@
 
 Requires **Node.js 18 or newer**.
 
+> **Not on npm yet.** Until the npm release goes live, install straight from GitHub — npm clones the repository and builds it locally through its `prepare` script, and fetches its `pixel-snap` and `sprite-lift` dependencies from GitHub automatically.
+
 ```bash
 # Run the CLI without installing
-npx sprite-foundry --help
+npx github:PIXLORA-IO/sprite-foundry --help
 
 # Or install it globally
-npm install -g sprite-foundry
+npm install -g github:PIXLORA-IO/sprite-foundry
 
 # Use it as a library in your project
-npm install sprite-foundry
+npm install github:PIXLORA-IO/sprite-foundry
 ```
+
+Once published, the shorter `npx sprite-foundry`, `npm install -g sprite-foundry`, and `npm install sprite-foundry` commands will work as usual.
 
 `sprite-foundry` is the connector of the PIXLORA pixel-art toolchain: it runs [sprite-lift](https://github.com/PIXLORA-IO/sprite-lift) to lift clean cutouts off asset sheets and game scenes, then hands them to [pixel-snap](https://github.com/PIXLORA-IO/pixel-snap) for grid snapping, palette mapping, outlining, packing, and engine metadata. Both are included as dependencies, so one install brings the whole pipeline.
 
 ## Quick start
+
+> Until the npm release is live, run the examples below with `npx github:PIXLORA-IO/sprite-foundry` instead of `npx sprite-foundry` (or install it globally from GitHub as shown above).
 
 Forge every sprite out of a decorated asset sheet in one pass:
 

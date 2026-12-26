@@ -9,6 +9,7 @@ import {
   BG,
   BLUE,
   CLEAR,
+  GREEN,
   INK,
   ORANGE,
   OUTLINE_HEX,
@@ -17,9 +18,11 @@ import {
   ensureDir,
   getPixel,
   makeAssetSheet,
+  makeFlagpoleSheet,
   makeImage,
   makeScaledSheet,
   makeScene,
+  makeSpeckledSheet,
   makeTempDir,
   opaqueColors,
   removeTempDir,
@@ -67,6 +70,8 @@ const EXPECTED_SHEET_SPRITES: ManifestSprite[] = [
     gridDetected: false,
     snappedWidth: 40,
     snappedHeight: 32,
+    despeckled: 0,
+    trimmed: false,
     frame: { x: 0, y: 0, width: 40, height: 32 },
     colors: 1,
   },
@@ -80,6 +85,8 @@ const EXPECTED_SHEET_SPRITES: ManifestSprite[] = [
     gridDetected: false,
     snappedWidth: 48,
     snappedHeight: 36,
+    despeckled: 0,
+    trimmed: false,
     frame: { x: 52, y: 0, width: 48, height: 36 },
     colors: 1,
   },
@@ -93,6 +100,8 @@ const EXPECTED_SHEET_SPRITES: ManifestSprite[] = [
     gridDetected: false,
     snappedWidth: 22,
     snappedHeight: 22,
+    despeckled: 0,
+    trimmed: false,
     frame: { x: 0, y: 40, width: 22, height: 22 },
     colors: 1,
   },
@@ -106,6 +115,8 @@ const EXPECTED_SHEET_SPRITES: ManifestSprite[] = [
     gridDetected: false,
     snappedWidth: 52,
     snappedHeight: 40,
+    despeckled: 0,
+    trimmed: false,
     frame: { x: 52, y: 40, width: 52, height: 40 },
     colors: 2,
   },
@@ -169,12 +180,15 @@ describe('sprite-foundry CLI', () => {
       '--per-sprite-grid',
       '--mode <mode>',
       '--alpha-threshold <0-255>',
+      '--despeckle',
       '-c, --colors <n>',
       '-p, --palette <name|path>',
       '--metric <metric>',
       '--outline <hex>',
       '--outline-mode <4|8>',
       '--outline-expand',
+      '--trim',
+      '--trim-padding <n>',
       '-s, --scale <n>',
       '--align <mode>',
       '--dedupe',
@@ -187,6 +201,8 @@ describe('sprite-foundry CLI', () => {
       'Examples:',
       'Grid modes:',
       'Palette lock:',
+      'Built-in palettes: pico8, gameboy, endesga32, sweetie16, cga, c64, zxspectrum, slso8, nyx8, steam-lords',
+      'Palette files:     .hex (Lospec), .gpl (GIMP), .pal (JASC-PAL)',
       'Without -o, a single input writes next to the image in <name>-forge/.',
     ]) {
       expect(help.stdout, snippet).toContain(snippet);
@@ -219,7 +235,7 @@ describe('sprite-foundry CLI', () => {
       grid: { requested: 'auto', mode: 'shared', size: 1, detected: false },
       settings: DEFAULT_FORGE_OPTIONS,
       palette: null,
-      stats: { extracted: 4, kept: 4, duplicates: 0, paletteColors: 0, sheetColors: 5 },
+      stats: { extracted: 4, kept: 4, duplicates: 0, paletteColors: 0, sheetColors: 5, despeckled: 0, trimmedFrames: 0 },
       sheet: {
         file: 'sheet.png',
         width: 104,
@@ -316,6 +332,8 @@ describe('sprite-foundry CLI', () => {
       duplicates: 0,
       paletteColors: 0,
       sheetColors: 5,
+      despeckled: 0,
+      trimmedFrames: 0,
     });
     expect(entry.layout).toEqual({
       width: 104,
@@ -392,9 +410,11 @@ describe('sprite-foundry CLI', () => {
         'item',
         '--palette',
         'pico8',
+        '--despeckle',
         '--outline',
         '#141013',
         '--outline-expand',
+        '--trim',
         '--align',
         'bottom-center',
         '--columns',
@@ -423,8 +443,10 @@ describe('sprite-foundry CLI', () => {
       ...DEFAULT_FORGE_OPTIONS,
       namePrefix: 'item',
       palette: 'pico8',
+      despeckle: { minNeighbors: 1, connectivity: 8, passes: 1, alphaThreshold: 128 },
       outline: '#141013',
       outlineExpand: true,
+      trim: true,
       align: 'bottom-center',
       columns: 2,
       padding: 1,
@@ -586,6 +608,113 @@ describe('sprite-foundry CLI', () => {
       '#000000',
       '#ffffff',
     ]);
+  });
+
+  it('loads JASC .pal palette files and resolves modern built-in palette names', async () => {
+    writeInput(dir, 'sheet.png', makeAssetSheet());
+    writeFileSync(path.join(dir, 'jasc.pal'), 'JASC-PAL\n0100\n2\n0 0 0\n255 255 255\n', 'utf8');
+    const jasc = await run(['sheet.png', '-o', 'out-pal', '--palette', 'jasc.pal'], dir);
+    expect(jasc.code).toBe(0);
+    expect(jasc.stderr).toBe('');
+    expect(jasc.stdout).toContain('grid 1 shared, palette jasc (2 colors), sheet 104x80)');
+    const jascDir = path.join(dir, 'out-pal');
+    const jascManifest = readManifest(jascDir);
+    expect(jascManifest.palette).toEqual({ name: 'jasc', colors: ['#000000', '#ffffff'] });
+    expect(jascManifest.settings.palette).toBe('jasc');
+    expect(jascManifest.stats.sheetColors).toBe(2);
+    expect(opaqueColors(readPngFile(path.join(jascDir, 'sheet.png')))).toEqual([
+      '#000000',
+      '#ffffff',
+    ]);
+
+    const steam = await run(['sheet.png', '-o', 'out-steam', '--palette', 'STEAM LORDS'], dir);
+    expect(steam.code).toBe(0);
+    expect(steam.stderr).toBe('');
+    expect(steam.stdout).toContain(
+      'grid 1 shared, palette steam-lords (16 colors), sheet 104x80)',
+    );
+    const steamManifest = readManifest(path.join(dir, 'out-steam'));
+    expect(steamManifest.palette?.name).toBe('steam-lords');
+    expect(steamManifest.palette?.colors).toHaveLength(16);
+    expect(steamManifest.settings.palette).toBe('steam-lords');
+  });
+
+  it('reports cleanup counts for --despeckle and --trim', async () => {
+    writeInput(dir, 'speckled.png', makeSpeckledSheet());
+    const despeckled = await run(['speckled.png', '-o', 'clean', '--despeckle', '--trim'], dir);
+    expect(despeckled.code).toBe(0);
+    expect(despeckled.stderr).toBe('');
+    expect(despeckled.stdout).toContain(
+      'speckled.png -> clean: 2 sprites (300x200, background #a9bac2, sheet mode, grid 1 shared, no palette lock, sheet 80x32, 1 despeckled)',
+    );
+    const cleanDir = path.join(dir, 'clean');
+    const cleanManifest = readManifest(cleanDir);
+    expect(cleanManifest.settings).toEqual({
+      ...DEFAULT_FORGE_OPTIONS,
+      despeckle: { minNeighbors: 1, connectivity: 8, passes: 1, alphaThreshold: 128 },
+      trim: true,
+    });
+    expect(cleanManifest.stats).toEqual({
+      extracted: 2,
+      kept: 2,
+      duplicates: 0,
+      paletteColors: 0,
+      sheetColors: 2,
+      despeckled: 1,
+      trimmedFrames: 0,
+    });
+    expect(cleanManifest.sprites[0]).toMatchObject({ despeckled: 1, trimmed: false, colors: 1 });
+    expect(cleanManifest.sprites[1]).toMatchObject({ despeckled: 0, trimmed: false, colors: 1 });
+
+    writeInput(dir, 'flagpole.png', makeFlagpoleSheet());
+    const trimmed = await run(
+      ['flagpole.png', '-o', 'trimmed', '--grid', '4', '--trim', '--trim-padding', '1'],
+      dir,
+    );
+    expect(trimmed.code).toBe(0);
+    expect(trimmed.stderr).toBe('');
+    expect(trimmed.stdout).toContain(
+      'flagpole.png -> trimmed: 1 sprite (300x200, background #a9bac2, sheet mode, grid 4 fixed, no palette lock, sheet 5x2, 1 trimmed)',
+    );
+    const trimmedDir = path.join(dir, 'trimmed');
+    const trimManifest = readManifest(trimmedDir);
+    expect(trimManifest.settings).toEqual({
+      ...DEFAULT_FORGE_OPTIONS,
+      grid: 4,
+      trim: true,
+      trimPadding: 1,
+    });
+    expect(trimManifest.stats).toEqual({
+      extracted: 1,
+      kept: 1,
+      duplicates: 0,
+      paletteColors: 0,
+      sheetColors: 1,
+      despeckled: 0,
+      trimmedFrames: 1,
+    });
+    expect(trimManifest.sprites).toEqual([
+      {
+        name: 'sprite-001',
+        file: null,
+        source: { x: 40, y: 108, width: 20, height: 16 },
+        area: 92,
+        parts: 1,
+        grid: 4,
+        gridDetected: false,
+        snappedWidth: 5,
+        snappedHeight: 4,
+        despeckled: 0,
+        trimmed: true,
+        frame: { x: 0, y: 0, width: 5, height: 2 },
+        colors: 1,
+      },
+    ]);
+    const trimmedSheet = readPngFile(path.join(trimmedDir, 'sheet.png'));
+    expect([trimmedSheet.width, trimmedSheet.height]).toEqual([5, 2]);
+    expect(getPixel(trimmedSheet, 0, 0)).toEqual(CLEAR);
+    expect(getPixel(trimmedSheet, 0, 1)).toEqual(GREEN);
+    expect(getPixel(trimmedSheet, 4, 1)).toEqual(GREEN);
   });
 
   it('detects a separate grid per sprite with --per-sprite-grid', async () => {
@@ -903,6 +1032,8 @@ describe('sprite-foundry CLI', () => {
       [['--align', 'top'], 'Invalid --align "top": expected one of none, bottom-center.'],
       [['--columns', '0'], 'Invalid --columns "0": expected an integer >= 1.'],
       [['--padding', '1.5'], 'Invalid --padding "1.5": expected an integer >= 0.'],
+      [['--trim', '--trim-padding', '1.5'], 'Invalid --trim-padding "1.5": expected an integer >= 0.'],
+      [['--trim', '--trim-padding', 'abc'], 'Invalid --trim-padding "abc": expected an integer >= 0.'],
       [['--fps', '0'], 'Invalid --fps "0": expected a number > 0.'],
       [['--fps', 'abc'], 'Invalid --fps "abc": expected a number > 0.'],
       [
@@ -911,7 +1042,7 @@ describe('sprite-foundry CLI', () => {
       ],
       [
         ['--palette', ''],
-        'Invalid --palette "": expected a palette name or a .hex/.gpl file path.',
+        'Invalid --palette "": expected a palette name or a .hex/.gpl/.pal file path.',
       ],
     ];
 
@@ -933,6 +1064,7 @@ describe('sprite-foundry CLI', () => {
         ['--grid', '4', '--per-sprite-grid'],
         'Specify either a fixed grid size or perSpriteGrid, not both.',
       ],
+      [['--trim-padding', '2'], '--trim-padding requires --trim.'],
     ];
     for (const [args, message] of conflicts) {
       const result = await run(['sheet.png', ...args], dir);

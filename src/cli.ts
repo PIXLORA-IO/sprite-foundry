@@ -58,6 +58,8 @@ export interface ManifestSprite {
   gridDetected: boolean;
   snappedWidth: number;
   snappedHeight: number;
+  despeckled: number;
+  trimmed: boolean;
   frame: Rect;
   colors: number;
 }
@@ -126,12 +128,15 @@ interface CommandOptions {
   perSpriteGrid: boolean;
   mode: string;
   alphaThreshold: string;
+  despeckle: boolean;
   colors?: string;
   palette?: string;
   metric: string;
   outline?: string;
   outlineMode: string;
   outlineExpand: boolean;
+  trim: boolean;
+  trimPadding?: string;
   scale: string;
   align: string;
   dedupe: boolean;
@@ -444,7 +449,7 @@ function parseOutlineOption(raw: string): string {
 function resolvePaletteOption(raw: string, cwd: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error('Invalid --palette "": expected a palette name or a .hex/.gpl file path.');
+    throw new Error('Invalid --palette "": expected a palette name or a .hex/.gpl/.pal file path.');
   }
   if ((BUILTIN_PALETTE_NAMES as readonly string[]).includes(trimmed.toLowerCase())) {
     return trimmed;
@@ -490,12 +495,15 @@ function manifestSettings(settings: ResolvedForgeOptions): ManifestSettings {
     perSpriteGrid: settings.perSpriteGrid,
     mode: settings.mode,
     alphaThreshold: settings.alphaThreshold,
+    despeckle: settings.despeckle,
     palette: settings.palette === null ? null : settings.palette.name,
     colors: settings.colors,
     metric: settings.metric,
     outline: settings.outline,
     outlineMode: settings.outlineMode,
     outlineExpand: settings.outlineExpand,
+    trim: settings.trim,
+    trimPadding: settings.trimPadding,
     scale: settings.scale,
     align: settings.align,
     dedupe: settings.dedupe,
@@ -545,6 +553,13 @@ function runForge(inputs: string[], opts: CommandOptions, ctx: RunContext): Forg
   const metric = parseMetricOption(opts.metric);
   const outline = opts.outline !== undefined ? parseOutlineOption(opts.outline) : undefined;
   const outlineMode = parseOutlineModeOption(opts.outlineMode);
+  if (opts.trimPadding !== undefined && !opts.trim) {
+    throw new Error('--trim-padding requires --trim.');
+  }
+  const trimPadding =
+    opts.trimPadding !== undefined
+      ? parseIntegerOption(opts.trimPadding, '--trim-padding', 0)
+      : undefined;
   const scale = parseIntegerOption(opts.scale, '--scale', 1);
   const align = parseAlignOption(opts.align);
   const columns = opts.columns !== undefined ? parseIntegerOption(opts.columns, '--columns', 1) : undefined;
@@ -572,9 +587,11 @@ function runForge(inputs: string[], opts: CommandOptions, ctx: RunContext): Forg
     perSpriteGrid: Boolean(opts.perSpriteGrid),
     mode,
     alphaThreshold,
+    despeckle: Boolean(opts.despeckle),
     metric,
     outlineMode,
     outlineExpand: Boolean(opts.outlineExpand),
+    trim: Boolean(opts.trim),
     scale,
     align,
     dedupe: Boolean(opts.dedupe),
@@ -586,6 +603,7 @@ function runForge(inputs: string[], opts: CommandOptions, ctx: RunContext): Forg
   if (colors !== undefined) forgeOptions.colors = colors;
   if (palette !== undefined) forgeOptions.palette = palette;
   if (outline !== undefined) forgeOptions.outline = outline;
+  if (trimPadding !== undefined) forgeOptions.trimPadding = trimPadding;
   if (columns !== undefined) forgeOptions.columns = columns;
   if (fps !== undefined) forgeOptions.fps = fps;
 
@@ -670,6 +688,8 @@ function runForge(inputs: string[], opts: CommandOptions, ctx: RunContext): Forg
         gridDetected: sprite.gridDetected,
         snappedWidth: sprite.snappedWidth,
         snappedHeight: sprite.snappedHeight,
+        despeckled: sprite.despeckled,
+        trimmed: sprite.trimmed,
         frame: sprite.frame,
         colors: sprite.colors,
       };
@@ -710,12 +730,20 @@ function runForge(inputs: string[], opts: CommandOptions, ctx: RunContext): Forg
       paletteOut === null
         ? 'no palette lock'
         : `palette ${paletteOut.name} (${paletteOut.colors.length} colors)`;
+    const cleanupNotes: string[] = [];
+    if (result.info.stats.despeckled > 0) {
+      cleanupNotes.push(`${result.info.stats.despeckled} despeckled`);
+    }
+    if (result.info.stats.trimmedFrames > 0) {
+      cleanupNotes.push(`${result.info.stats.trimmedFrames} trimmed`);
+    }
+    const cleanupLabel = cleanupNotes.length > 0 ? `, ${cleanupNotes.join(', ')}` : '';
     ctx.log(
       `${displayPath(job.input, ctx.cwd)} -> ${displayPath(job.outputDir, ctx.cwd)}: ` +
         `${result.sprites.length} sprite${result.sprites.length === 1 ? '' : 's'} ` +
         `(${result.info.inputWidth}x${result.info.inputHeight}, background ${backgroundOut.inner}` +
         `${backgroundOut.explicit ? ' explicit' : ''}, ${result.info.mode} mode, grid ${gridLabel}, ` +
-        `${paletteLabel}, sheet ${result.info.sheet.width}x${result.info.sheet.height})`,
+        `${paletteLabel}, sheet ${result.info.sheet.width}x${result.info.sheet.height}${cleanupLabel})`,
     );
     ctx.log(`Wrote ${displayPath(sheetPath, ctx.cwd)}`);
     ctx.log(`Wrote ${displayPath(metadataPath, ctx.cwd)} (${format} metadata)`);
@@ -791,13 +819,16 @@ export async function runCli(argv: string[], io: CliIO = {}): Promise<number> {
     .option('--per-sprite-grid', 'detect a separate grid size for every sprite', false)
     .option('--mode <mode>', 'snap sampling: majority (modal color per block) or center', 'majority')
     .option('--alpha-threshold <0-255>', 'alpha cutoff for crisp 1-bit transparency', '128')
+    .option('--despeckle', 'remove stray isolated pixels after alpha cleanup', false)
     .option('-c, --colors <n>', 'build one shared Median-Cut palette of N colors for all sprites')
-    .option('-p, --palette <name|path>', 'lock all sprites to a built-in palette name or a .hex/.gpl file')
+    .option('-p, --palette <name|path>', 'lock all sprites to a built-in palette name or a .hex/.gpl/.pal file')
     .option('--metric <metric>', 'palette distance metric: euclidean or perceptual', 'euclidean')
     .option('--outline <hex>', 'add a crisp 1px outer outline in this color (e.g. "#141013")')
     .option('--outline-mode <4|8>', 'outline connectivity: 4-way or 8-way', '4')
     .option('--outline-expand', 'expand each frame by 1px on every side so the outline is never clipped', false)
-    .option('-s, --scale <n>', 'integer nearest-neighbor upscale applied after outlining', '1')
+    .option('--trim', 'crop fully transparent borders from each frame (after outlining, before scaling)', false)
+    .option('--trim-padding <n>', 'transparent pixels kept around trimmed content (requires --trim)')
+    .option('-s, --scale <n>', 'integer nearest-neighbor upscale applied after outlining and trimming', '1')
     .option('--align <mode>', 'frame alignment inside the packed cell: none or bottom-center', 'none')
     .option('--dedupe', 'drop frames whose final pixels duplicate an earlier frame', false)
     .option('--columns <n>', 'number of columns on the output sheet (default ceil(sqrt(frame count)))')
@@ -820,6 +851,9 @@ Examples:
   # Forge a full game scene screenshot, dedupe repeated frames and keep cleaned frames
   $ sprite-foundry scene.png -o ./scene-out --palette endesga32 --dedupe --frames
 
+  # Strip stray pixels and transparent borders, then lock to a modern 8-color palette
+  $ sprite-foundry sheet.png -o ./clean --despeckle --trim --trim-padding 1 --palette nyx8
+
   # batch forge (globs are expanded internally on every OS)
   $ sprite-foundry "./sheets/*.png" -o ./out --json
 
@@ -831,6 +865,9 @@ Grid modes:
 Palette lock:
   --palette <name|path>   map every sprite to one built-in or file palette
   --colors <n>            build one shared Median-Cut palette from all sprites
+
+Built-in palettes: pico8, gameboy, endesga32, sweetie16, cga, c64, zxspectrum, slso8, nyx8, steam-lords
+Palette files:     .hex (Lospec), .gpl (GIMP), .pal (JASC-PAL)
 
 Without -o, a single input writes next to the image in <name>-forge/.`,
     )

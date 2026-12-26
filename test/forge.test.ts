@@ -22,9 +22,11 @@ import {
   getPixel,
   makeAssetSheet,
   makeDedupeSheet,
+  makeFlagpoleSheet,
   makeImage,
   makeScaledSheet,
   makeScene,
+  makeSpeckledSheet,
   opaqueColors,
 } from './helpers';
 
@@ -98,6 +100,8 @@ describe('forgeSprites: default pipeline', () => {
       duplicates: 0,
       paletteColors: 0,
       sheetColors: 5,
+      despeckled: 0,
+      trimmedFrames: 0,
     });
     expect(result.duplicates).toEqual([]);
 
@@ -112,6 +116,8 @@ describe('forgeSprites: default pipeline', () => {
         gridDetected: sprite.gridDetected,
         snappedWidth: sprite.snappedWidth,
         snappedHeight: sprite.snappedHeight,
+        despeckled: sprite.despeckled,
+        trimmed: sprite.trimmed,
         frame: sprite.frame,
         colors: sprite.colors,
       })),
@@ -126,6 +132,8 @@ describe('forgeSprites: default pipeline', () => {
         gridDetected: false,
         snappedWidth: 40,
         snappedHeight: 32,
+        despeckled: 0,
+        trimmed: false,
         frame: { x: 0, y: 0, width: 40, height: 32 },
         colors: 1,
       },
@@ -139,6 +147,8 @@ describe('forgeSprites: default pipeline', () => {
         gridDetected: false,
         snappedWidth: 48,
         snappedHeight: 36,
+        despeckled: 0,
+        trimmed: false,
         frame: { x: 52, y: 0, width: 48, height: 36 },
         colors: 1,
       },
@@ -152,6 +162,8 @@ describe('forgeSprites: default pipeline', () => {
         gridDetected: false,
         snappedWidth: 22,
         snappedHeight: 22,
+        despeckled: 0,
+        trimmed: false,
         frame: { x: 0, y: 40, width: 22, height: 22 },
         colors: 1,
       },
@@ -165,6 +177,8 @@ describe('forgeSprites: default pipeline', () => {
         gridDetected: false,
         snappedWidth: 52,
         snappedHeight: 40,
+        despeckled: 0,
+        trimmed: false,
         frame: { x: 52, y: 40, width: 52, height: 40 },
         colors: 2,
       },
@@ -233,13 +247,23 @@ describe('forgeSprites: default pipeline', () => {
   });
 
   it('never mutates the input image across the full pipeline', () => {
-    const fixtures = [makeAssetSheet(), makeScaledSheet(), makeDedupeSheet(), makeScene()];
+    const fixtures = [
+      makeAssetSheet(),
+      makeScaledSheet(),
+      makeDedupeSheet(),
+      makeScene(),
+      makeSpeckledSheet(),
+      makeFlagpoleSheet(),
+    ];
     for (const fixture of fixtures) {
       const before = Uint8ClampedArray.from(fixture.data);
       forgeSprites(fixture, {
         palette: 'pico8',
         outline: OUTLINE_HEX,
         outlineExpand: true,
+        despeckle: true,
+        trim: true,
+        trimPadding: 1,
         align: 'bottom-center',
         dedupe: true,
         scale: 2,
@@ -734,6 +758,8 @@ describe('forgeSprites: outline, scale, dedupe, alignment', () => {
       duplicates: 1,
       paletteColors: 0,
       sheetColors: 2,
+      despeckled: 0,
+      trimmedFrames: 0,
     });
     expect(result.duplicates).toEqual([
       {
@@ -823,6 +849,173 @@ describe('forgeSprites: outline, scale, dedupe, alignment', () => {
     // Packed sheet carries the aligned pixels.
     expect(getPixel(result.sheet, 52 + 2, 4)).toEqual(RED);
     expect(getPixel(result.sheet, 15, 40 + 18)).toEqual(INK);
+  });
+});
+
+describe('forgeSprites: despeckle and trim', () => {
+  it('removes stray isolated pixels when despeckle is enabled', () => {
+    const sheet = makeSpeckledSheet();
+    const plain = forgeSprites(sheet);
+    expect(plain.info.settings.despeckle).toBeNull();
+    expect(plain.info.stats).toEqual({
+      extracted: 2,
+      kept: 2,
+      duplicates: 0,
+      paletteColors: 0,
+      sheetColors: 3,
+      despeckled: 0,
+      trimmedFrames: 0,
+    });
+    expect(plain.sprites[0]?.colors).toBe(2);
+    expect(plain.sprites[0]?.despeckled).toBe(0);
+    expect(plain.sprites[1]?.despeckled).toBe(0);
+
+    const cleaned = forgeSprites(sheet, { despeckle: true });
+    expect(cleaned.info.settings.despeckle).toEqual({
+      minNeighbors: 1,
+      connectivity: 8,
+      passes: 1,
+      alphaThreshold: 128,
+    });
+    expect(cleaned.info.stats).toEqual({
+      extracted: 2,
+      kept: 2,
+      duplicates: 0,
+      paletteColors: 0,
+      sheetColors: 2,
+      despeckled: 1,
+      trimmedFrames: 0,
+    });
+    const first = cleaned.sprites[0] as ForgeSprite;
+    expect(first.despeckled).toBe(1);
+    expect(first.trimmed).toBe(false);
+    expect(first.colors).toBe(1);
+    expect(opaqueColors(first.image)).toEqual(['#2e60a8']);
+    expect(getPixel(first.image, 19, 16)).toEqual(BLUE);
+    expect(getPixel(cleaned.sheet, 19, 16)).toEqual(BLUE);
+    expect(getPixel(cleaned.sheet, 40, 0)).toEqual(GREEN);
+    const second = cleaned.sprites[1] as ForgeSprite;
+    expect(second.despeckled).toBe(0);
+    expect(second.colors).toBe(1);
+  });
+
+  it('passes custom despeckle options through to pixel-snap', () => {
+    const sheet = makeSpeckledSheet();
+    const relaxed = forgeSprites(sheet, { despeckle: { minNeighbors: 0 } });
+    expect(relaxed.info.settings.despeckle).toEqual({
+      minNeighbors: 0,
+      connectivity: 8,
+      passes: 1,
+      alphaThreshold: 128,
+    });
+    expect(relaxed.info.stats.despeckled).toBe(0);
+    expect(relaxed.sprites[0]?.colors).toBe(2);
+
+    const fourWay = forgeSprites(sheet, { despeckle: { connectivity: 4 } });
+    expect(fourWay.info.settings.despeckle).toEqual({
+      minNeighbors: 1,
+      connectivity: 4,
+      passes: 1,
+      alphaThreshold: 128,
+    });
+    expect(fourWay.info.stats.despeckled).toBe(1);
+    expect(fourWay.sprites[0]?.colors).toBe(1);
+  });
+
+  it('crops transparent borders after snapping and keeps padding', () => {
+    const sheet = makeFlagpoleSheet();
+    const untrimmed = forgeSprites(sheet, { grid: 4 });
+    expect(untrimmed.info.settings.trim).toBe(false);
+    expect(untrimmed.info.stats.trimmedFrames).toBe(0);
+    expect(untrimmed.sprites[0]).toMatchObject({
+      snappedWidth: 5,
+      snappedHeight: 4,
+      trimmed: false,
+      frame: { x: 0, y: 0, width: 5, height: 4 },
+    });
+    expect(untrimmed.info.sheet).toEqual({
+      width: 5,
+      height: 4,
+      columns: 1,
+      rows: 1,
+      cellWidth: 5,
+      cellHeight: 4,
+    });
+
+    const trimmed = forgeSprites(sheet, { grid: 4, trim: true });
+    expect(trimmed.info.settings.trim).toBe(true);
+    expect(trimmed.info.settings.trimPadding).toBe(0);
+    expect(trimmed.info.stats).toEqual({
+      extracted: 1,
+      kept: 1,
+      duplicates: 0,
+      paletteColors: 0,
+      sheetColors: 1,
+      despeckled: 0,
+      trimmedFrames: 1,
+    });
+    const cropped = trimmed.sprites[0] as ForgeSprite;
+    expect(cropped.snappedWidth).toBe(5);
+    expect(cropped.snappedHeight).toBe(4);
+    expect(cropped.trimmed).toBe(true);
+    expect(cropped.frame).toEqual({ x: 0, y: 0, width: 5, height: 1 });
+    expect(cropped.image.width).toBe(5);
+    expect(cropped.image.height).toBe(1);
+    expect(getPixel(cropped.image, 0, 0)).toEqual(GREEN);
+    expect(getPixel(cropped.image, 4, 0)).toEqual(GREEN);
+    expect(trimmed.info.sheet).toEqual({
+      width: 5,
+      height: 1,
+      columns: 1,
+      rows: 1,
+      cellWidth: 5,
+      cellHeight: 1,
+    });
+
+    const padded = forgeSprites(sheet, { grid: 4, trim: true, trimPadding: 1 });
+    const paddedSprite = padded.sprites[0] as ForgeSprite;
+    expect(paddedSprite.frame).toEqual({ x: 0, y: 0, width: 5, height: 2 });
+    expect(getPixel(paddedSprite.image, 0, 0)).toEqual(CLEAR);
+    expect(getPixel(paddedSprite.image, 0, 1)).toEqual(GREEN);
+    expect(getPixel(paddedSprite.image, 4, 1)).toEqual(GREEN);
+
+    const scaled = forgeSprites(sheet, { grid: 4, trim: true, trimPadding: 1, scale: 2 });
+    expect(scaled.info.sheet).toEqual({
+      width: 10,
+      height: 4,
+      columns: 1,
+      rows: 1,
+      cellWidth: 10,
+      cellHeight: 4,
+    });
+    const scaledSprite = scaled.sprites[0] as ForgeSprite;
+    expect(scaledSprite.frame).toEqual({ x: 0, y: 0, width: 10, height: 4 });
+    expect(getPixel(scaledSprite.image, 0, 0)).toEqual(CLEAR);
+    expect(getPixel(scaledSprite.image, 0, 1)).toEqual(CLEAR);
+    expect(getPixel(scaledSprite.image, 0, 2)).toEqual(GREEN);
+    expect(getPixel(scaledSprite.image, 9, 3)).toEqual(GREEN);
+
+    // Without snapping there are no transparent borders to crop.
+    const native = forgeSprites(sheet, { grid: 1, trim: true });
+    expect(native.info.stats.trimmedFrames).toBe(0);
+    expect(native.sprites[0]?.trimmed).toBe(false);
+    expect(native.sprites[0]?.frame).toEqual({ x: 0, y: 0, width: 20, height: 16 });
+  });
+
+  it('trims after outlining and before scaling', () => {
+    const result = forgeSprites(makeFlagpoleSheet(), {
+      grid: 4,
+      outline: OUTLINE_HEX,
+      trim: true,
+    });
+    const sprite = result.sprites[0] as ForgeSprite;
+    expect(sprite.trimmed).toBe(true);
+    expect(sprite.frame).toEqual({ x: 0, y: 0, width: 5, height: 2 });
+    expect(sprite.colors).toBe(2);
+    expect(getPixel(sprite.image, 0, 0)).toEqual(OUTLINE_RGBA);
+    expect(getPixel(sprite.image, 4, 0)).toEqual(OUTLINE_RGBA);
+    expect(getPixel(sprite.image, 0, 1)).toEqual(GREEN);
+    expect(getPixel(sprite.image, 4, 1)).toEqual(GREEN);
   });
 });
 
@@ -1038,6 +1231,9 @@ describe('forgeSprites: packing, metadata, and errors', () => {
     expect(() => forgeSprites(makeAssetSheet(), { namePrefix: 'bad prefix' })).toThrow(RangeError);
     expect(() => forgeSprites(makeAssetSheet(), { palette: 'nope' })).toThrow(/Unknown palette/);
     expect(() => forgeSprites(makeAssetSheet(), { align: 'top' as never })).toThrow(RangeError);
+    expect(() => forgeSprites(makeAssetSheet(), { trimPadding: 1 })).toThrow(
+      'trimPadding requires trim to be enabled (set trim: true).',
+    );
   });
 });
 

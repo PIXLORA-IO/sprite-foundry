@@ -250,6 +250,38 @@ export function makeDedupeSheet(): RgbaImage {
 }
 
 /**
+ * Builds a 300x200 sheet with two solid blocks: a 40x32 blue block with one
+ * stray red pixel inside it, and a clean 24x24 green block. Used by the
+ * despeckle cleanup tests.
+ */
+export function makeSpeckledSheet(): RgbaImage {
+  const image = makeImage(300, 200, BG);
+  paintSheetChrome(image);
+
+  fillRect(image, 40, 58, 40, 32, BLUE);
+  setPixel(image, 59, 74, RED);
+  fillRect(image, 170, 56, 24, 24, GREEN);
+
+  return image;
+}
+
+/**
+ * Builds a 300x200 sheet with one 20x16 "flagpole" sprite: a solid 20x4
+ * green base with a 1px-wide pole rising 12px from its center. At a 4x4
+ * snap grid the pole loses the block majority, leaving fully transparent
+ * rows above the base that trim can crop.
+ */
+export function makeFlagpoleSheet(): RgbaImage {
+  const image = makeImage(300, 200, BG);
+  paintSheetChrome(image);
+
+  fillRect(image, 40, 120, 20, 4, GREEN);
+  fillRect(image, 50, 108, 1, 12, GREEN);
+
+  return image;
+}
+
+/**
  * Builds a deterministic 320x200 full game scene fixture:
  *
  * - smooth sky and ground gradients (absorbed by the scene background flood)

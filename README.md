@@ -70,6 +70,9 @@ More examples:
 # Shared 4x4 grid, a 16-color shared Median-Cut palette, and a 2x nearest-neighbor upscale
 npx sprite-foundry sheet.png -o ./out --grid 4 --colors 16 --scale 2
 
+# Strip stray pixels and transparent borders, then lock to a modern 8-color palette
+npx sprite-foundry sheet.png -o ./clean --despeckle --trim --trim-padding 1 --palette nyx8
+
 # Forge a full game-scene screenshot (scene mode auto-detects, or force it), dedupe repeated frames, keep per-frame PNGs
 npx sprite-foundry scene.png -o ./scene-out --scene --dedupe --frames
 
@@ -96,18 +99,19 @@ The 1868×1401 reference asset sheet (`assets/demo-sheet.png`) — a decorated "
 - Shared `1×1` snap grid: the demo sheet is native-resolution pixel art, so no periodic block grid is detected and every cutout keeps its native pixels.
 - Locked to the built-in `pico8` palette (`16` colors). The final sheet uses `16` visible colors: `15` PICO-8 colors plus the `#141013` outline — the outline is applied after palette mapping, so it keeps its exact color.
 - Every frame is padded into a uniform `412×362` cell, bottom-center aligned, with `2` px between cells, packed `10` columns wide (the default `ceil(sqrt(91))`).
-- `--fps 8` records `0.125` s frame durations in the Godot atlas, with one `default` animation of `91` frames; `meta` records `app: "sprite-foundry"` and `version: "1.0.0"`.
+- `--fps 8` records `0.125` s frame durations in the Godot atlas, with one `default` animation of `91` frames; `meta` records `app: "sprite-foundry"` and `version: "1.1.0"`.
 
 ## Features
 
-- **One-pass pipeline** — extraction, grid detection, snapping, alpha cleanup, palette locking, outlining, upscaling, dedupe, alignment, packing, and engine metadata in a single offline call.
+- **One-pass pipeline** — extraction, grid detection, snapping, alpha cleanup, optional despeckle, palette locking, outlining, optional trim, upscaling, dedupe, alignment, packing, and engine metadata in a single offline call.
 - **Scene mode** — full game-scene screenshots are detected automatically (largest foreground component covering at least 30% of the frame), or force scene mode with `--scene` / disable it with `--no-scene`.
 - **Automatic or explicit background** — finds the flat inner sheet color and outer margin color, or skips detection with `--background <hex>`.
 - **Chrome removal** — grid lines, the decorative frame, title banners, label pills, text, thin rules, tiny fragments, and enclosed background pockets are removed before snapping; each stage can be disabled.
 - **Three grid strategies** — one shared auto-detected block size (strict-majority vote across all cutouts), a fixed size for every sprite, or a separate detected size per sprite.
 - **Snap and alpha cleanup** — majority (modal color per block) or center sampling, followed by crisp 1-bit alpha at `--alpha-threshold`.
-- **Palette lock** — built-in palettes (`pico8`, `gameboy`, `endesga32`, `sweetie16`), custom `.hex`/`.gpl` files, inline palettes, or one shared Median-Cut palette for the whole set (`--colors <n>`), with Euclidean or perceptual distance.
-- **Outline and upscale** — optional 1px outer outline (4-way or 8-way, optional 1px frame expansion so it is never clipped) and integer nearest-neighbor upscaling applied after outlining.
+- **Despeckle and trim** — optional despeckle removes stray isolated pixels before palette mapping, and optional trim crops fully transparent borders after outlining and before scaling (`--trim-padding` keeps a transparent margin).
+- **Palette lock** — ten built-in palettes (`pico8`, `gameboy`, `endesga32`, `sweetie16`, `cga`, `c64`, `zxspectrum`, `slso8`, `nyx8`, `steam-lords`), custom `.hex`/`.gpl`/`.pal` files, inline palettes, or one shared Median-Cut palette for the whole set (`--colors <n>`), with Euclidean or perceptual distance.
+- **Outline and upscale** — optional 1px outer outline (4-way or 8-way, optional 1px frame expansion so it is never clipped) and integer nearest-neighbor upscaling applied after outlining and trimming.
 - **Dedupe and alignment** — drop pixel-identical frames, and pad every frame into a uniform bottom-center aligned cell for ready-to-play animations.
 - **Engine-ready packing** — uniform grid packing with custom `--columns`, `--padding`, per-frame durations from `--fps`, and Phaser, Godot, Aseprite, or Unity metadata branded with the generator identity.
 - **Per-frame PNGs** — `--frames` writes every cleaned, palette-locked, outlined frame to `frames/<name>.png`.
@@ -119,7 +123,7 @@ The 1868×1401 reference asset sheet (`assets/demo-sheet.png`) — a decorated "
 ## How it works
 
 ```text
-sheet.png ─▶ extract ─▶ detect grid ─▶ snap + clean alpha ─▶ palette lock ─▶ outline ─▶ upscale ─▶ dedupe ─▶ align ─▶ pack + metadata
+sheet.png ─▶ extract ─▶ detect grid ─▶ snap + clean alpha ─▶ despeckle ─▶ palette lock ─▶ outline ─▶ trim ─▶ upscale ─▶ dedupe ─▶ align ─▶ pack + metadata
 scene.png ─▶ scene cutouts ─▶ (same forge stages)
 ```
 
@@ -129,9 +133,9 @@ scene.png ─▶ scene cutouts ─▶ (same forge stages)
 
 1. **Extract** — `extractSprites` from `sprite-lift` runs with tight bounding boxes (`padding: 0`) so snapping and alignment are not thrown off by source padding; the run fails with `No sprites were extracted from the input image.` when nothing is found. Extraction options (`background`, `scene`, `group`, `minArea`, `innerTolerance`, `outerTolerance`, `removeLines`, `removeText`, `removePockets`, `namePrefix`) are passed straight through. See [sprite-lift's How it works](https://github.com/PIXLORA-IO/sprite-lift#how-it-works) for the sheet chrome, pocket, satellite, and scene heuristics.
 2. **Resolve the snap grid** — every cutout is measured with `detectGrid` (pixel-snap), then the run uses a fixed size, one shared auto-detected size, or one detected size per sprite (see below).
-3. **Snap and clean alpha** — `snapToGrid` collapses each block with `mode` (`majority` or `center`) and `alphaThreshold`; `cleanAlpha` enforces crisp 1-bit transparency. Snapped dimensions are recorded per sprite.
-4. **Palette lock** — when a palette is given, it is resolved with `loadPalette`; when `colors` is given, one Median-Cut palette (named `median-cut`) is built from the opaque pixels of every snapped sprite. `mapToPalette` then maps every sprite with `metric`.
-5. **Outline and upscale** — `addOutline` adds the optional 1px outer outline (`outlineMode`, `outlineExpand`); `upscaleNearest` applies the integer `scale` after outlining.
+3. **Snap, clean alpha, and despeckle** — `snapToGrid` collapses each block with `mode` (`majority` or `center`) and `alphaThreshold`; `cleanAlpha` enforces crisp 1-bit transparency. With `despeckle` (`true` or a `DespeckleOptions` object), `despeckleWithInfo` removes stray isolated pixels so noise never reaches the palette; the changed pixel count is recorded per sprite. Snapped dimensions are recorded per sprite.
+4. **Palette lock** — when a palette is given, it is resolved with `loadPalette` (built-in names, `.hex`/`.gpl`/`.pal` files, or inline palettes); when `colors` is given, one Median-Cut palette (named `median-cut`) is built from the opaque pixels of every snapped sprite. `mapToPalette` then maps every sprite with `metric`.
+5. **Outline, trim, and upscale** — `addOutline` adds the optional 1px outer outline (`outlineMode`, `outlineExpand`); with `trim`, `trim` crops fully transparent borders and keeps `trimPadding` transparent pixels around the content; `upscaleNearest` applies the integer `scale` last, so outlines and trim padding scale with the frame.
 6. **Dedupe** — with `dedupe`, frames are keyed by a SHA-256 hash of `${width}x${height}:` plus the raw RGBA bytes. The first occurrence wins; dropped frames are listed in `duplicates` with the name of the kept frame and their source rectangle.
 7. **Align** — with `align: "bottom-center"`, every kept frame is padded into the largest kept frame's cell: horizontal offset `floor((cellWidth - width) / 2)`, vertical offset `cellHeight - height`.
 8. **Pack and metadata** — `packSheet` places frames in uniform cells sized to the largest frame (top-left inside each cell, frames in order, `padding` as a transparent gap between cells, columns defaulting to `ceil(sqrt(frame count))`). With `fps`, each frame's duration is `1000 / fps` ms. `buildMetadata` renders the chosen format and the `meta` block is stamped with `app: "sprite-foundry"` and `version`.
@@ -158,15 +162,23 @@ The input `RgbaImage` is never mutated. PNG helpers (`readPngFile`, `writePngFil
 | `gameboy` | `game-boy`, `gameboy-dmg`, `gb`, `dmg` | 4 | Classic Game Boy (DMG) green palette |
 | `endesga32` | `endesga-32`, `edg32` | 32 | Endesga 32 by Endesga |
 | `sweetie16` | `sweetie-16` | 16 | Sweetie 16 by GrafxKid |
+| `cga` | — | 4 | IBM CGA mode 4 hardware palette |
+| `c64` | `commodore64`, `commodore-64` | 16 | Commodore 64 hardware palette |
+| `zxspectrum` | `zx-spectrum`, `spectrum`, `zx` | 15 | ZX Spectrum by Polyducks |
+| `slso8` | `slso-8` | 8 | SLSO8 by Luis Miguel Maldonado |
+| `nyx8` | `nyx-8` | 8 | NYX8 by Javier Guerrero |
+| `steam-lords` | `steamlords` | 16 | Steam Lords by Slynyrd |
 
-- Built-in names are matched case-insensitively. Palette values are included for convenience; check each palette's license/terms for your use case.
-- **Custom files:** `.hex` (Lospec-style, one hex color per line, `#`-prefixed lines with non-hex text are comments) and `.gpl` (GIMP palette, `GIMP Palette` header required, `Name:` sets the palette name). The format is auto-detected from the content. The palette name for `.hex` files is the file's basename.
+- Built-in names are matched case-insensitively, and spaces or underscores normalize to hyphens (`STEAM LORDS` resolves to `steam-lords`). Palette values are included for convenience; check each palette's license/terms for your use case.
+- **Custom files:** `.hex` (Lospec-style, one hex color per line, `#`-prefixed lines with non-hex text are comments), `.gpl` (GIMP palette, `GIMP Palette` header required, `Name:` sets the palette name), and `.pal` (JASC-PAL: `JASC-PAL` header, version line such as `0100`, color count, then one `R G B` line per color). The format is auto-detected from the content. The palette name for `.hex` and `.pal` files is the file's basename.
 - **Shared Median-Cut palette:** `--colors <n>` (1–65536) builds one palette from the opaque pixels of every snapped sprite, so the whole output sheet shares the same colors. The palette is named `median-cut`.
 - **Mapping metric:** `euclidean` (default, plain RGB distance) or `perceptual` (redmean-weighted RGB distance); ties keep the first palette entry, so results are stable. Transparent pixels stay transparent.
 - **Ordering:** palette mapping runs before outlining, so the outline keeps its exact hex color. `stats.paletteColors` is the size of the resolved palette; `stats.sheetColors` counts the unique visible colors actually on the final sheet.
 
-### Outline, dedupe, and alignment
+### Despeckle, trim, outline, dedupe, and alignment
 
+- **Despeckle:** when `despeckle` is enabled, every snapped and alpha-cleaned sprite runs through `despeckleWithInfo` before palette mapping. Defaults are `minNeighbors: 1`, `connectivity: 8`, `passes: 1`, and `alphaThreshold: 128`. A visible pixel with fewer than `minNeighbors` same-color neighbors (5-bit RGB buckets across the 4-way or 8-way neighborhood) is recolored to the modal stable neighbor bucket, or cleared to transparent when transparent neighbors dominate the vote. Solid fills, blobs, and lines survive; `minNeighbors: 0` makes despeckle a no-op. `sprite.despeckled` counts pixels recolored or removed, and `stats.despeckled` sums it over packed frames.
+- **Trim:** with `trim: true`, fully transparent borders are cropped from each frame after outlining (and palette/despeckle) and before scaling, keeping `trimPadding` transparent pixels around the content (`trimPadding` requires `trim` and must be an integer `>= 0`). `sprite.trimmed` is `true` when the frame shrank, `stats.trimmedFrames` counts trimmed packed frames, and `snappedWidth` / `snappedHeight` still report the pre-trim snapped size.
 - **Outline:** `addOutline` outlines pixels with alpha `>= 128` without touching existing solid pixels; outline pixels never chain outward. In 4-way mode only N/S/E/W neighbors are outlined (diagonal corners stay transparent); 8-way mode includes diagonals. The outline is clipped at the frame edge unless `outlineExpand` pads every frame by 1px on every side first.
 - **Dedupe:** frames that hash identically to an earlier final frame are dropped. Frame names keep the extractor's numbering, so gaps can appear (for example `sprite-001`, `sprite-003`, ...); `duplicates` lists each dropped frame with `name`, `duplicateOf`, and `source`.
 - **Alignment:** `bottom-center` pads every kept frame into the largest kept frame's cell so every frame on the sheet has identical dimensions and stands on the same baseline.
@@ -202,7 +214,7 @@ Example Godot metadata from `sprite-foundry sheet.png -o out --palette pico8 --o
     }
   ],
   "animations": [{ "name": "default", "frames": [0, 1, 2, 3], "loop": true }],
-  "meta": { "app": "sprite-foundry", "version": "1.0.0" }
+  "meta": { "app": "sprite-foundry", "version": "1.1.0" }
 }
 ```
 
@@ -234,13 +246,16 @@ Inputs may be PNG files, directories (all top-level `*.png` files inside are pro
 | `--per-sprite-grid` | off | Detect a separate grid size for every sprite. Cannot be combined with a fixed `--grid`. |
 | `--mode <mode>` | `majority` | Snap sampling: `majority` (modal color per block) or `center`. |
 | `--alpha-threshold <0-255>` | `128` | Alpha cutoff for crisp 1-bit transparency. |
+| `--despeckle` | off | Remove stray isolated pixels after alpha cleanup, before palette mapping. |
 | `-c, --colors <n>` | — | Build one shared Median-Cut palette of N colors (`1`–`65536`) for all sprites. Mutually exclusive with `--palette`. |
-| `-p, --palette <name\|path>` | — | Lock all sprites to a built-in palette name or a `.hex`/`.gpl` palette file. Mutually exclusive with `--colors`. |
+| `-p, --palette <name\|path>` | — | Lock all sprites to a built-in palette name or a `.hex`/`.gpl`/`.pal` palette file. Mutually exclusive with `--colors`. |
 | `--metric <metric>` | `euclidean` | Palette distance metric: `euclidean` or `perceptual`. |
 | `--outline <hex>` | — | Add a crisp 1px outer outline in this color (e.g. `"#141013"`). |
 | `--outline-mode <4\|8>` | `4` | Outline connectivity: 4-way or 8-way. |
 | `--outline-expand` | off | Expand each frame by 1px on every side so the outline is never clipped. |
-| `-s, --scale <n>` | `1` | Integer nearest-neighbor upscale applied after outlining. |
+| `--trim` | off | Crop fully transparent borders from each frame (after outlining, before scaling). |
+| `--trim-padding <n>` | `0` | Transparent pixels kept around trimmed content. Requires `--trim`. |
+| `-s, --scale <n>` | `1` | Integer nearest-neighbor upscale applied after outlining and trimming. |
 | `--align <mode>` | `none` | Frame alignment inside the packed cell: `none` or `bottom-center`. |
 | `--dedupe` | off | Drop frames whose final pixels duplicate an earlier frame. |
 | `--columns <n>` | `ceil(sqrt(frame count))` | Number of columns on the output sheet. |
@@ -293,6 +308,8 @@ Wrote out/manifest.json
 
 With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the path separator follows the platform).
 
+When `--despeckle` rewrites pixels or `--trim` crops frames, the summary line appends cleanup counts inside the parentheses — for example `..., sheet 80x32, 1 despeckled)` or `..., sheet 5x2, 1 trimmed)`. Each count is omitted when zero, so default logs are unchanged.
+
 **Exit codes and errors**
 
 - Exit code `0` on success, `1` on failure.
@@ -305,7 +322,7 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
 
 ```json
 {
-  "generator": { "name": "sprite-foundry", "version": "1.0.0" },
+  "generator": { "name": "sprite-foundry", "version": "1.1.0" },
   "source": { "file": "sheet.png", "width": 300, "height": 200 },
   "mode": "sheet",
   "background": { "inner": "#a9bac2", "outer": "#7c8c9c", "explicit": false },
@@ -325,12 +342,15 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
     "perSpriteGrid": false,
     "mode": "majority",
     "alphaThreshold": 128,
+    "despeckle": null,
     "palette": null,
     "colors": null,
     "metric": "euclidean",
     "outline": null,
     "outlineMode": 4,
     "outlineExpand": false,
+    "trim": false,
+    "trimPadding": 0,
     "scale": 1,
     "align": "none",
     "dedupe": false,
@@ -341,7 +361,7 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
     "imageName": "sheet.png"
   },
   "palette": null,
-  "stats": { "extracted": 4, "kept": 4, "duplicates": 0, "paletteColors": 0, "sheetColors": 5 },
+  "stats": { "extracted": 4, "kept": 4, "duplicates": 0, "paletteColors": 0, "sheetColors": 5, "despeckled": 0, "trimmedFrames": 0 },
   "sheet": {
     "file": "sheet.png",
     "width": 104,
@@ -364,6 +384,8 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
       "gridDetected": false,
       "snappedWidth": 40,
       "snappedHeight": 32,
+      "despeckled": 0,
+      "trimmed": false,
       "frame": { "x": 0, "y": 0, "width": 40, "height": 32 },
       "colors": 1
     },
@@ -377,6 +399,8 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
       "gridDetected": false,
       "snappedWidth": 48,
       "snappedHeight": 36,
+      "despeckled": 0,
+      "trimmed": false,
       "frame": { "x": 52, "y": 0, "width": 48, "height": 36 },
       "colors": 1
     },
@@ -390,6 +414,8 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
       "gridDetected": false,
       "snappedWidth": 22,
       "snappedHeight": 22,
+      "despeckled": 0,
+      "trimmed": false,
       "frame": { "x": 0, "y": 40, "width": 22, "height": 22 },
       "colors": 1
     },
@@ -403,6 +429,8 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
       "gridDetected": false,
       "snappedWidth": 52,
       "snappedHeight": 40,
+      "despeckled": 0,
+      "trimmed": false,
       "frame": { "x": 52, "y": 40, "width": 52, "height": 40 },
       "colors": 2
     }
@@ -414,11 +442,11 @@ With `--frames`, one more line is logged: `Wrote out/frames/ (4 frames)` (the pa
 - `mode` is the extraction pipeline that produced the cutouts: `"sheet"` or `"scene"`.
 - `background.explicit` is `true` when `--background` was supplied; `settings.background` then stores the normalized hex color, otherwise `null`.
 - `grid.requested` is `"auto"` or the fixed size; `grid.mode` is `"shared"`, `"fixed"`, or `"per-sprite"`; `grid.size` is `null` in per-sprite mode; `grid.detected` is `true` only when auto-detection supplied the grid.
-- `settings` echoes the fully resolved options. `settings.palette` is the resolved palette name (for example `"pico8"`, a `.hex` basename, `"median-cut"`, or a `.gpl` `Name:`), or `null`; the full color list lives in `palette`.
+- `settings` echoes the fully resolved options. `settings.palette` is the resolved palette name (for example `"pico8"`, a `.hex`/`.pal` basename, `"median-cut"`, or a `.gpl` `Name:`), or `null`; the full color list lives in `palette`. `settings.despeckle` is `null` or the resolved `{ minNeighbors, connectivity, passes, alphaThreshold }` object.
 - `palette` is `{ "name", "colors": ["#rrggbb", ...] }` when a palette lock is active, otherwise `null`.
-- `stats.extracted` counts cutouts from extraction, `stats.kept` the frames packed onto the sheet, `stats.duplicates` the frames dropped by `--dedupe`, `stats.paletteColors` the resolved palette size (`0` without a palette lock), and `stats.sheetColors` the unique visible colors on the final sheet.
+- `stats.extracted` counts cutouts from extraction, `stats.kept` the frames packed onto the sheet, `stats.duplicates` the frames dropped by `--dedupe`, `stats.paletteColors` the resolved palette size (`0` without a palette lock), and `stats.sheetColors` the unique visible colors on the final sheet; `stats.despeckled` sums pixels despeckled over packed frames and `stats.trimmedFrames` counts packed frames cropped by `--trim`.
 - `sheet` holds the packed sheet geometry: total size, grid shape, and the uniform cell size.
-- Each sprite records `source` (tight box on the input image), `area` (opaque pixels in the cutout after pocket removal), `parts` (source components merged into the sprite), `grid` / `gridDetected` (block size used, and whether it was auto-detected), `snappedWidth` / `snappedHeight` (after snapping, before outline, scale, and alignment padding), `frame` (rectangle on the packed sheet, equal to the final frame size), `colors` (unique visible colors in the final frame), and `file` (`frames/<name>.png` with `--frames`, otherwise `null`).
+- Each sprite records `source` (tight box on the input image), `area` (opaque pixels in the cutout after pocket removal), `parts` (source components merged into the sprite), `grid` / `gridDetected` (block size used, and whether it was auto-detected), `snappedWidth` / `snappedHeight` (after snapping, before outline, trim, scale, and alignment padding), `despeckled` (pixels recolored or removed by despeckle), `trimmed` (true when trim cropped transparent borders from this frame), `frame` (rectangle on the packed sheet, equal to the final frame size), `colors` (unique visible colors in the final frame), and `file` (`frames/<name>.png` with `--frames`, otherwise `null`).
 - `duplicates` lists dropped frames with `name`, `duplicateOf` (the kept frame it matched), and `source`.
 
 ### JSON summaries
@@ -444,7 +472,7 @@ With `--json`, stdout contains only JSON:
       "grid": { "requested": "auto", "mode": "shared", "size": 1, "detected": false },
       "palette": null,
       "count": 4,
-      "stats": { "extracted": 4, "kept": 4, "duplicates": 0, "paletteColors": 0, "sheetColors": 5 },
+      "stats": { "extracted": 4, "kept": 4, "duplicates": 0, "paletteColors": 0, "sheetColors": 5, "despeckled": 0, "trimmedFrames": 0 },
       "layout": { "width": 104, "height": 80, "columns": 2, "rows": 2, "cellWidth": 52, "cellHeight": 40 },
       "sprites": [
         {
@@ -457,6 +485,8 @@ With `--json`, stdout contains only JSON:
           "gridDetected": false,
           "snappedWidth": 40,
           "snappedHeight": 32,
+          "despeckled": 0,
+          "trimmed": false,
           "frame": { "x": 0, "y": 0, "width": 40, "height": 32 },
           "colors": 1
         }
@@ -482,9 +512,12 @@ import { forgeSprites, readPngFile, writePngFile } from 'sprite-foundry';
 const sheet = readPngFile('sheet.png');
 
 const result = forgeSprites(sheet, {
-  palette: 'pico8',        // built-in name, .hex/.gpl path, or inline Palette; or use colors: 16
+  despeckle: true,        // strip stray isolated pixels before palette mapping
+  palette: 'pico8',        // built-in name, .hex/.gpl/.pal path, or inline Palette; or use colors: 16
   outline: '#141013',      // optional 1px outer outline
   outlineExpand: true,     // never clip the outline at the frame edge
+  trim: true,              // crop transparent borders after outlining
+  trimPadding: 1,          // keep a 1px transparent margin around trimmed content
   align: 'bottom-center',  // uniform animation frames
   padding: 2,              // transparent gap between packed cells
   fps: 10,                 // 100 ms frame durations
@@ -495,12 +528,12 @@ writePngFile('out/sheet.png', result.sheet);
 writeFileSync('out/sheet.json', `${JSON.stringify(result.metadata, null, 2)}\n`);
 
 for (const sprite of result.sprites) {
-  console.log(sprite.name, sprite.grid, sprite.frame, sprite.colors);
+  console.log(sprite.name, sprite.grid, sprite.frame, sprite.colors, sprite.despeckled, sprite.trimmed);
 }
 console.log(result.info.stats, result.info.grid, result.info.sheet);
 ```
 
-`forgeSprites` returns the packed `sheet`, every kept frame in `sprites` (with its final `image`, sheet `frame`, `source` box, snap `grid`, and `colors`), the resolved `palette` (explicit or Median-Cut, or `null`), engine `metadata`, dropped `duplicates`, and `info` diagnostics (input size, extraction `mode`, `background`, `grid`, `sheet` layout, resolved `settings`, `stats`, and per-sprite `detections`). The input image is never mutated.
+`forgeSprites` returns the packed `sheet`, every kept frame in `sprites` (with its final `image`, sheet `frame`, `source` box, snap `grid`, `colors`, and cleanup `despeckled` / `trimmed` diagnostics), the resolved `palette` (explicit or Median-Cut, or `null`), engine `metadata`, dropped `duplicates`, and `info` diagnostics (input size, extraction `mode`, `background`, `grid`, `sheet` layout, resolved `settings`, `stats` including cleanup counts, and per-sprite `detections`). The input image is never mutated.
 
 ### CommonJS
 
@@ -539,11 +572,15 @@ import { forgeSprites, readPngFile } from 'sprite-foundry';
 
 const input = readPngFile('sheet.png');
 
-// Built-in palette (case-insensitive; aliases such as "pico-8" or "edg32" work)
+// Built-in palette (case-insensitive; aliases such as "pico-8", "edg32", "STEAM LORDS", or "nyx-8" work)
 forgeSprites(input, { palette: 'pico8' });
 
-// Custom palette file (.hex or .gpl; format is auto-detected from content)
+// Modern 8-color built-in
+forgeSprites(input, { palette: 'slso8' });
+
+// Custom palette file (.hex, .gpl, or .pal; format is auto-detected from content)
 forgeSprites(input, { palette: './palettes/ember.gpl', metric: 'perceptual' });
+forgeSprites(input, { palette: './palettes/ember.pal' });
 
 // Inline palette
 forgeSprites(input, {
@@ -582,13 +619,16 @@ forgeSprites(input);
 | `perSpriteGrid` | `false` | Detect a separate grid size per sprite; cannot be combined with a fixed `grid`. |
 | `mode` | `majority` | Snap sampling: `majority` (modal color per block) or `center`. |
 | `alphaThreshold` | `128` | Alpha cutoff (`0`–`255`) for crisp 1-bit transparency; pixels at or above become opaque. |
-| `palette` | — | Built-in palette name, `.hex`/`.gpl` path, or inline `Palette`. Mutually exclusive with `colors`. |
+| `despeckle` | `false` | Remove stray isolated pixels after alpha cleanup and before palette mapping. `true` uses defaults, or pass `{ minNeighbors, connectivity, passes, alphaThreshold }`. |
+| `palette` | — | Built-in palette name, `.hex`/`.gpl`/`.pal` path, or inline `Palette`. Mutually exclusive with `colors`. |
 | `colors` | — | Build one shared Median-Cut palette of `1`–`65536` colors from all sprites; its name is `median-cut`. Mutually exclusive with `palette`. |
 | `metric` | `euclidean` | Palette distance metric: `euclidean` or `perceptual` (redmean-weighted RGB). |
 | `outline` | — | Outline color as a hex string or `{ r, g, b }`; omit to disable. |
 | `outlineMode` | `4` | Outline connectivity: `4` (N/S/E/W) or `8` (includes diagonals). |
 | `outlineExpand` | `false` | Pad every frame by 1px per side before outlining so the outline is never clipped. |
-| `scale` | `1` | Integer nearest-neighbor upscale applied after outlining. |
+| `trim` | `false` | Crop fully transparent borders from each frame after outlining and before scaling. |
+| `trimPadding` | `0` | Transparent pixels kept around trimmed content; requires `trim`. |
+| `scale` | `1` | Integer nearest-neighbor upscale applied after outlining and trimming. |
 | `align` | `none` | Frame alignment: `none` (tight frames) or `bottom-center` (pad into the largest cell). |
 | `dedupe` | `false` | Drop frames whose final pixels duplicate an earlier frame (first occurrence wins). |
 | `columns` | auto | Columns on the packed sheet; defaults to `ceil(sqrt(frame count))`. |
@@ -597,7 +637,7 @@ forgeSprites(input);
 | `format` | `phaser` | Metadata format: `phaser`, `godot`, `aseprite`, or `unity`. |
 | `imageName` | `sheet.png` | Texture filename recorded in metadata (library only; the CLI always writes `sheet.png`). |
 
-Invalid values throw `TypeError`, `RangeError`, or `Error` from `resolveForgeOptions` before any image work starts. In `ResolvedForgeOptions`, `background` and `outline` are normalized `#rrggbb` strings (or `null`), and `palette` is a resolved `Palette` object (or `null`).
+Invalid values throw `TypeError`, `RangeError`, or `Error` from `resolveForgeOptions` before any image work starts. In `ResolvedForgeOptions`, `background` and `outline` are normalized `#rrggbb` strings (or `null`), `palette` is a resolved `Palette` object (or `null`), and `despeckle` is a resolved `Required<DespeckleOptions>` object (or `null`).
 
 ## API reference
 
@@ -617,7 +657,7 @@ Invalid values throw `TypeError`, `RangeError`, or `Error` from `resolveForgeOpt
 | `readPngFile(filePath)` / `writePngFile(filePath, image)` | PNG file helpers re-exported from `pixel-snap` (parent directories are created on write). |
 | `VERSION` | Library version string. |
 
-Result and option shapes are exported as TypeScript types: `ForgeOptions`, `ResolvedForgeOptions`, `ForgeGridMode`, `ForgeGridInfo`, `ForgeSheetInfo`, `ForgeSprite`, `ForgeDuplicate`, `ForgeStats`, `ForgeInfo`, `ForgeResult`, `AlignMode`, and `GridRequest`, plus re-exported `BackgroundInfo`, `ColorValue`, `DistanceMetric`, `ExtractMode`, `ExtractStats`, `GridDetection`, `GroupMode`, `MetadataFormat`, `OutlineMode`, `Palette`, `PixelGrid`, `Rect`, `RgbaImage`, `SceneMode`, `SnapMode`, and `SpriteMetadata`.
+Result and option shapes are exported as TypeScript types: `ForgeOptions`, `ResolvedForgeOptions`, `ForgeGridMode`, `ForgeGridInfo`, `ForgeSheetInfo`, `ForgeSprite`, `ForgeDuplicate`, `ForgeStats`, `ForgeInfo`, `ForgeResult`, `AlignMode`, and `GridRequest`, plus re-exported `BackgroundInfo`, `ColorValue`, `DespeckleOptions`, `DistanceMetric`, `ExtractMode`, `ExtractStats`, `GridDetection`, `GroupMode`, `MetadataFormat`, `OutlineMode`, `Palette`, `PixelGrid`, `Rect`, `RgbaImage`, `SceneMode`, `SnapMode`, and `SpriteMetadata`.
 
 The CLI is also importable for programmatic use: `src/cli.ts` exports `runCli(argv, io?)` (returns the exit code; `io` accepts `writeStdout`, `writeStderr`, and `cwd`) and the manifest/summary types (`ForgeManifest`, `ForgeSummary`, `ForgeOutputSummary`, `ManifestSprite`, `ManifestDuplicate`, `ManifestPalette`, `ManifestSettings`, `ManifestBackground`).
 
@@ -633,7 +673,7 @@ npm run dev        # tsup --watch
 
 - `sprite-lift` and `pixel-snap` are pinned to exact GitHub commits in `package.json` and ship ESM, CJS, and `.d.ts` after their `prepare` build; installing from a clone therefore needs git and GitHub access.
 - GitHub Actions CI runs `typecheck`, `test`, `build`, and a CLI smoke check on **Node 18, 20, and 22** across **Ubuntu, Windows, and macOS**.
-- Tests use synthetic PNG fixtures generated in code (decorated asset sheets, scaled art, dedupe sheets, and a gradient full scene) — there are no binary fixtures or network calls. CLI tests drive `runCli` in-process.
+- Tests use synthetic PNG fixtures generated in code (decorated asset sheets, scaled art, dedupe sheets, speckled and flagpole sheets for cleanup, and a gradient full scene) — there are no binary fixtures or network calls. CLI tests drive `runCli` in-process.
 
 ## Contributing
 

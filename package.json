@@ -1,6 +1,6 @@
 {
   "name": "sprite-foundry",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Turn raw asset sheets and game screenshots into palette-locked, grid-aligned, engine-ready sprite sheets in one offline pass. Built on sprite-lift and pixel-snap.",
   "license": "MIT",
   "author": "PIXLORA (https://pixlora.io.vn)",
@@ -36,8 +36,12 @@
     "dist",
     "assets",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "sideEffects": false,
   "engines": {
     "node": ">=18"
@@ -70,7 +74,7 @@
   ],
   "dependencies": {
     "commander": "^12.1.0",
-    "pixel-snap": "git+https://github.com/PIXLORA-IO/pixel-snap.git#946c82374206d8daabd3135c0069e9e890b4fcb7",
+    "pixel-snap": "git+https://github.com/PIXLORA-IO/pixel-snap.git#323b7fcd4b7b3cd6076f57c2a895b0e2c76d264e",
     "sprite-lift": "git+https://github.com/PIXLORA-IO/sprite-lift.git#3b3d3589b4e36f23bef11bc7bde2a94b9869b02e"
   },
   "devDependencies": {

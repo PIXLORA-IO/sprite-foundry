@@ -9,6 +9,7 @@ import type {
 } from 'sprite-lift';
 import type {
   ColorValue,
+  DespeckleOptions,
   DistanceMetric,
   GridDetection,
   MetadataFormat,
@@ -22,6 +23,7 @@ import type {
 export type {
   BackgroundInfo,
   ColorValue,
+  DespeckleOptions,
   DistanceMetric,
   ExtractMode,
   ExtractStats,
@@ -83,7 +85,9 @@ export interface ForgeOptions {
   mode?: SnapMode;
   /** Alpha cutoff (0-255) for crisp 1-bit transparency. Defaults to 128. */
   alphaThreshold?: number;
-  /** Built-in palette name, .hex/.gpl path, or inline palette locked across all sprites. */
+  /** Remove stray isolated pixels after alpha cleanup; true uses defaults, or pass DespeckleOptions. Defaults to false. */
+  despeckle?: boolean | DespeckleOptions | null;
+  /** Built-in palette name, .hex/.gpl/.pal path, or inline palette locked across all sprites. */
   palette?: string | Palette | null;
   /** Build one shared Median-Cut palette of N colors from all sprites. Mutually exclusive with palette. */
   colors?: number | null;
@@ -95,7 +99,11 @@ export interface ForgeOptions {
   outlineMode?: OutlineMode;
   /** Expand each frame by 1px on every side so the outline is never clipped. Defaults to false. */
   outlineExpand?: boolean;
-  /** Integer nearest-neighbor upscale applied after outlining. Defaults to 1. */
+  /** Crop fully transparent borders from each frame (after outlining, before scaling). Defaults to false. */
+  trim?: boolean;
+  /** Transparent pixels kept around trimmed content; requires trim. Defaults to 0. */
+  trimPadding?: number | null;
+  /** Integer nearest-neighbor upscale applied after outlining and trimming. Defaults to 1. */
   scale?: number;
   /** Frame alignment inside the packed cell: "none" (default) or "bottom-center". */
   align?: AlignMode;
@@ -133,12 +141,15 @@ export interface ResolvedForgeOptions {
   perSpriteGrid: boolean;
   mode: SnapMode;
   alphaThreshold: number;
+  despeckle: Required<DespeckleOptions> | null;
   palette: Palette | null;
   colors: number | null;
   metric: DistanceMetric;
   outline: string | null;
   outlineMode: OutlineMode;
   outlineExpand: boolean;
+  trim: boolean;
+  trimPadding: number;
   scale: number;
   align: AlignMode;
   dedupe: boolean;
@@ -182,12 +193,16 @@ export interface ForgeSprite {
   grid: number;
   /** True when the grid size was auto-detected rather than fixed or a 1x1 fallback. */
   gridDetected: boolean;
-  /** Dimensions after snapping (before outline, scale, and alignment padding). */
+  /** Dimensions after snapping (before outline, trim, scale, and alignment padding). */
   snappedWidth: number;
   snappedHeight: number;
+  /** Pixels recolored or removed by despeckle (0 when despeckle is disabled). */
+  despeckled: number;
+  /** True when trim cropped transparent borders from this frame. */
+  trimmed: boolean;
   /** Rectangle on the packed sheet; equals the final frame dimensions. */
   frame: Rect;
-  /** Final cleaned frame: snapped, palette-locked, outlined/scaled, and aligned. */
+  /** Final cleaned frame: snapped, palette-locked, outlined/trimmed/scaled, and aligned. */
   image: PixelGrid;
   /** Unique visible colors in the final frame. */
   colors: number;
@@ -213,6 +228,10 @@ export interface ForgeStats {
   paletteColors: number;
   /** Unique visible colors on the final sheet. */
   sheetColors: number;
+  /** Pixels recolored or removed by despeckle across the packed frames. */
+  despeckled: number;
+  /** Packed frames whose transparent borders were cropped by trim. */
+  trimmedFrames: number;
 }
 
 export interface ForgeInfo {

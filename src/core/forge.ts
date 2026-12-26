@@ -4,11 +4,13 @@ import {
   buildMetadata,
   cleanAlpha,
   countColors,
+  despeckleWithInfo,
   detectGrid,
   mapToPalette,
   medianCut,
   packSheet,
   snapToGrid,
+  trim,
   upscaleNearest,
 } from 'pixel-snap';
 import type {
@@ -41,6 +43,8 @@ interface WorkingSprite {
   gridDetected: boolean;
   snappedWidth: number;
   snappedHeight: number;
+  despeckled: number;
+  trimmed: boolean;
   image: PixelGrid;
 }
 
@@ -185,12 +189,15 @@ function brandMetadata(metadata: SpriteMetadata): SpriteMetadata {
  *   1. Extract cutouts with sprite-lift (tight bounding boxes, no padding).
  *   2. Resolve the snap grid: fixed size, one shared auto-detected size, or
  *      one auto-detected size per sprite.
- *   3. Snap blocks, clean alpha, and map every sprite to one shared palette
- *      (explicit palette, or one Median-Cut palette built from all sprites).
- *   4. Add the optional outline and integer upscale.
- *   5. Optionally drop duplicate frames.
- *   6. Optionally pad frames into a common bottom-center aligned cell.
- *   7. Pack a uniform sheet and build engine metadata.
+ *   3. Snap blocks, clean alpha, and optionally despeckle stray isolated
+ *      pixels so noise never reaches the palette.
+ *   4. Map every sprite to one shared palette (explicit palette, or one
+ *      Median-Cut palette built from all sprites).
+ *   5. Add the optional outline, crop transparent borders (trim), and apply
+ *      the integer upscale.
+ *   6. Optionally drop duplicate frames.
+ *   7. Optionally pad frames into a common bottom-center aligned cell.
+ *   8. Pack a uniform sheet and build engine metadata.
  */
 export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): ForgeResult {
   const resolved = resolveForgeOptions(options);
@@ -224,7 +231,7 @@ export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): Forg
     gridInfo = { requested: 'auto', mode: 'shared', size: shared.size, detected: shared.detected };
   }
 
-  // 3. Snap blocks and clean alpha.
+  // 3. Snap blocks, clean alpha, and optionally despeckle.
   const working: WorkingSprite[] = extracted.sprites.map((sprite, index) => {
     const detection = detections[index];
     const gridSize = fixedSize !== null
@@ -245,6 +252,13 @@ export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): Forg
       scale: 1,
     });
     const cleaned = cleanAlpha(snapped, { threshold: resolved.alphaThreshold });
+    let image = cleaned;
+    let despeckled = 0;
+    if (resolved.despeckle !== null) {
+      const outcome = despeckleWithInfo(cleaned, resolved.despeckle);
+      image = outcome.image;
+      despeckled = outcome.info.changed;
+    }
 
     return {
       sprite,
@@ -252,12 +266,14 @@ export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): Forg
       gridDetected,
       snappedWidth: snapped.width,
       snappedHeight: snapped.height,
-      image: cleaned,
+      despeckled,
+      trimmed: false,
+      image,
     };
   });
 
   // 4. Palette lock: one explicit palette, or one Median-Cut palette built
-  //    from the opaque pixels of every snapped sprite.
+  //    from the opaque pixels of every cleaned sprite.
   let palette: Palette | null = resolved.palette;
   if (palette === null && resolved.colors !== null) {
     palette = medianCut(unionPixels(working.map((item) => item.image)), resolved.colors);
@@ -268,11 +284,16 @@ export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): Forg
     }
   }
 
-  // 5. Outline and integer upscale.
+  // 5. Outline, optional trim, and integer upscale.
   for (const item of working) {
     let image = item.image;
     if (resolved.outline !== null) {
       image = addOutline(image, resolved.outline, resolved.outlineMode, resolved.outlineExpand);
+    }
+    if (resolved.trim) {
+      const cropped = trim(image, { padding: resolved.trimPadding });
+      image = cropped.image;
+      item.trimmed = cropped.trimmed;
     }
     if (resolved.scale > 1) {
       image = upscaleNearest(image, resolved.scale);
@@ -346,6 +367,8 @@ export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): Forg
       gridDetected: frame.gridDetected,
       snappedWidth: frame.snappedWidth,
       snappedHeight: frame.snappedHeight,
+      despeckled: frame.despeckled,
+      trimmed: frame.trimmed,
       frame: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       image: frame.image,
       colors: countColors(frame.image),
@@ -369,6 +392,8 @@ export function forgeSprites(input: RgbaImage, options: ForgeOptions = {}): Forg
     duplicates: duplicates.length,
     paletteColors: palette === null ? 0 : palette.colors.length,
     sheetColors,
+    despeckled: frames.reduce((total, frame) => total + frame.despeckled, 0),
+    trimmedFrames: frames.filter((frame) => frame.trimmed).length,
   };
   const info: ForgeInfo = {
     inputWidth: input.width,

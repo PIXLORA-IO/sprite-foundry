@@ -33,6 +33,9 @@ describe('resolveForgeOptions', () => {
     expect(first.namePrefix).toBe('sprite');
     expect(first.scale).toBe(1);
     expect(first.alphaThreshold).toBe(128);
+    expect(first.despeckle).toBeNull();
+    expect(first.trim).toBe(false);
+    expect(first.trimPadding).toBe(0);
     expect(Object.isFrozen(DEFAULT_FORGE_OPTIONS)).toBe(true);
   });
 
@@ -49,6 +52,9 @@ describe('resolveForgeOptions', () => {
       fps: 12,
       outlineMode: 8,
       outlineExpand: true,
+      despeckle: { minNeighbors: 2, connectivity: 4, passes: 3, alphaThreshold: 200 },
+      trim: true,
+      trimPadding: 2,
       scale: 3,
       align: 'bottom-center',
       dedupe: true,
@@ -75,6 +81,9 @@ describe('resolveForgeOptions', () => {
     expect(resolved.fps).toBe(12);
     expect(resolved.outlineMode).toBe(8);
     expect(resolved.outlineExpand).toBe(true);
+    expect(resolved.despeckle).toEqual({ minNeighbors: 2, connectivity: 4, passes: 3, alphaThreshold: 200 });
+    expect(resolved.trim).toBe(true);
+    expect(resolved.trimPadding).toBe(2);
     expect(resolved.scale).toBe(3);
     expect(resolved.align).toBe('bottom-center');
     expect(resolved.dedupe).toBe(true);
@@ -106,6 +115,27 @@ describe('resolveForgeOptions', () => {
     });
     expect(resolveForgeOptions({ colors: 65536 }).colors).toBe(65536);
     expect(resolveForgeOptions({ alphaThreshold: 255 }).alphaThreshold).toBe(255);
+    expect(resolveForgeOptions({ despeckle: true }).despeckle).toEqual({
+      minNeighbors: 1,
+      connectivity: 8,
+      passes: 1,
+      alphaThreshold: 128,
+    });
+    expect(resolveForgeOptions({ despeckle: false }).despeckle).toBeNull();
+    expect(resolveForgeOptions({ despeckle: null }).despeckle).toBeNull();
+    expect(resolveForgeOptions({ despeckle: { connectivity: 4 } }).despeckle).toEqual({
+      minNeighbors: 1,
+      connectivity: 4,
+      passes: 1,
+      alphaThreshold: 128,
+    });
+    expect(resolveForgeOptions({ despeckle: { minNeighbors: 0 } }).despeckle).toEqual({
+      minNeighbors: 0,
+      connectivity: 8,
+      passes: 1,
+      alphaThreshold: 128,
+    });
+    expect(resolveForgeOptions({ trim: true }).trim).toBe(true);
     expect(resolveForgeOptions({ fps: 0.5 }).fps).toBe(0.5);
   });
 
@@ -125,9 +155,21 @@ describe('resolveForgeOptions', () => {
       [139, 172, 15],
       [155, 188, 15],
     ]);
+
+    const nyx = resolveForgeOptions({ palette: 'nyx8' });
+    expect(nyx.palette?.name).toBe('nyx8');
+    expect(nyx.palette?.colors).toHaveLength(8);
+
+    const steamLords = resolveForgeOptions({ palette: 'STEAM LORDS' });
+    expect(steamLords.palette?.name).toBe('steam-lords');
+    expect(steamLords.palette?.colors).toHaveLength(16);
+
+    const commodore = resolveForgeOptions({ palette: 'commodore64' });
+    expect(commodore.palette?.name).toBe('c64');
+    expect(commodore.palette?.colors).toHaveLength(16);
   });
 
-  it('accepts inline palettes and .hex palette files', () => {
+  it('accepts inline palettes and .hex/.pal palette files', () => {
     const inline = resolveForgeOptions({
       palette: { name: 'duo', colors: [{ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }] },
     });
@@ -145,6 +187,15 @@ describe('resolveForgeOptions', () => {
     const fromFile = resolveForgeOptions({ palette: palettePath });
     expect(fromFile.palette?.name).toBe('duo');
     expect(fromFile.palette?.colors).toEqual([
+      { r: 0, g: 0, b: 0 },
+      { r: 255, g: 255, b: 255 },
+    ]);
+
+    const jascPath = path.join(ensureDir(tempDir), 'jasc.pal');
+    writeFileSync(jascPath, 'JASC-PAL\n0100\n2\n0 0 0\n255 255 255\n', 'utf8');
+    const fromJasc = resolveForgeOptions({ palette: jascPath });
+    expect(fromJasc.palette?.name).toBe('jasc');
+    expect(fromJasc.palette?.colors).toEqual([
       { r: 0, g: 0, b: 0 },
       { r: 255, g: 255, b: 255 },
     ]);
@@ -169,6 +220,28 @@ describe('resolveForgeOptions', () => {
     expect(() => resolveForgeOptions({ mode: 'median' as never })).toThrow(RangeError);
     expect(() => resolveForgeOptions({ alphaThreshold: 256 })).toThrow(RangeError);
     expect(() => resolveForgeOptions({ alphaThreshold: 1.5 })).toThrow(RangeError);
+  });
+
+  it('validates despeckle and trim options', () => {
+    expect(() => resolveForgeOptions({ despeckle: 'yes' as never })).toThrow(TypeError);
+    expect(() => resolveForgeOptions({ despeckle: 'yes' as never })).toThrow(
+      'despeckle must be a boolean or an options object.',
+    );
+    expect(() => resolveForgeOptions({ despeckle: [] as never })).toThrow(TypeError);
+    expect(() => resolveForgeOptions({ despeckle: { minNeighbors: -1 } })).toThrow(RangeError);
+    expect(() => resolveForgeOptions({ despeckle: { minNeighbors: 9 } })).toThrow(RangeError);
+    expect(() => resolveForgeOptions({ despeckle: { connectivity: 6 as never } })).toThrow(
+      /despeckle.connectivity must be 4 or 8/,
+    );
+    expect(() => resolveForgeOptions({ despeckle: { passes: 0 } })).toThrow(RangeError);
+    expect(() => resolveForgeOptions({ despeckle: { passes: 1.5 } })).toThrow(RangeError);
+    expect(() => resolveForgeOptions({ despeckle: { alphaThreshold: 256 } })).toThrow(RangeError);
+    expect(() => resolveForgeOptions({ trim: 'yes' as never })).toThrow(TypeError);
+    expect(() => resolveForgeOptions({ trimPadding: 1 })).toThrow(
+      'trimPadding requires trim to be enabled (set trim: true).',
+    );
+    expect(() => resolveForgeOptions({ trim: true, trimPadding: -1 })).toThrow(RangeError);
+    expect(() => resolveForgeOptions({ trim: true, trimPadding: 1.5 })).toThrow(RangeError);
   });
 
   it('validates palette and color options', () => {

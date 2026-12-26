@@ -7,6 +7,7 @@ import {
 } from 'pixel-snap';
 import type {
   ColorValue,
+  DespeckleOptions,
   DistanceMetric,
   MetadataFormat,
   OutlineMode,
@@ -39,12 +40,15 @@ export const DEFAULT_FORGE_OPTIONS: Readonly<ResolvedForgeOptions> = Object.free
   perSpriteGrid: false,
   mode: 'majority',
   alphaThreshold: 128,
+  despeckle: null,
   palette: null,
   colors: null,
   metric: 'euclidean',
   outline: null,
   outlineMode: 4,
   outlineExpand: false,
+  trim: false,
+  trimPadding: 0,
   scale: 1,
   align: 'none',
   dedupe: false,
@@ -57,6 +61,12 @@ export const DEFAULT_FORGE_OPTIONS: Readonly<ResolvedForgeOptions> = Object.free
 
 const MAX_COLORS = 65536;
 const PREFIX_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const DESPECKLE_DEFAULTS: Readonly<Required<DespeckleOptions>> = Object.freeze({
+  minNeighbors: 1,
+  connectivity: 8,
+  passes: 1,
+  alphaThreshold: 128,
+});
 
 function assertInteger(
   value: number,
@@ -150,6 +160,41 @@ function parseOutlineMode(value: OutlineMode): OutlineMode {
   return value;
 }
 
+function parseDespeckle(
+  value: boolean | DespeckleOptions | null | undefined,
+): Required<DespeckleOptions> | null {
+  if (value === undefined || value === null || value === false) return null;
+  if (value === true) return { ...DESPECKLE_DEFAULTS };
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError('despeckle must be a boolean or an options object.');
+  }
+  const minNeighbors = assertInteger(
+    value.minNeighbors ?? DESPECKLE_DEFAULTS.minNeighbors,
+    'despeckle.minNeighbors',
+    0,
+    8,
+  );
+  const connectivity =
+    value.connectivity === undefined ? DESPECKLE_DEFAULTS.connectivity : value.connectivity;
+  if (connectivity !== 4 && connectivity !== 8) {
+    throw new RangeError(
+      `despeckle.connectivity must be 4 or 8 (received ${String(connectivity)}).`,
+    );
+  }
+  const passes = assertInteger(
+    value.passes ?? DESPECKLE_DEFAULTS.passes,
+    'despeckle.passes',
+    1,
+  );
+  const alphaThreshold = assertInteger(
+    value.alphaThreshold ?? DESPECKLE_DEFAULTS.alphaThreshold,
+    'despeckle.alphaThreshold',
+    0,
+    255,
+  );
+  return { minNeighbors, connectivity, passes, alphaThreshold };
+}
+
 function parseAlign(value: AlignMode): AlignMode {
   if (!(ALIGN_MODES as readonly string[]).includes(value)) {
     throw new RangeError(
@@ -230,6 +275,9 @@ export function resolveForgeOptions(options: ForgeOptions = {}): ResolvedForgeOp
     0,
     255,
   );
+  const despeckle = parseDespeckle(
+    options.despeckle === undefined ? defaults.despeckle : options.despeckle,
+  );
 
   const hasPalette = options.palette !== undefined && options.palette !== null;
   const hasColors = options.colors !== undefined && options.colors !== null;
@@ -253,6 +301,14 @@ export function resolveForgeOptions(options: ForgeOptions = {}): ResolvedForgeOp
     options.outlineExpand ?? defaults.outlineExpand,
     'outlineExpand',
   );
+  const trim = assertBoolean(options.trim ?? defaults.trim, 'trim');
+  const hasTrimPadding = options.trimPadding !== undefined && options.trimPadding !== null;
+  if (hasTrimPadding && !trim) {
+    throw new Error('trimPadding requires trim to be enabled (set trim: true).');
+  }
+  const trimPadding = hasTrimPadding
+    ? assertInteger(options.trimPadding as number, 'trimPadding', 0)
+    : defaults.trimPadding;
   const scale = assertInteger(options.scale ?? defaults.scale, 'scale', 1);
   const align = parseAlign(options.align ?? defaults.align);
   const dedupe = assertBoolean(options.dedupe ?? defaults.dedupe, 'dedupe');
@@ -292,12 +348,15 @@ export function resolveForgeOptions(options: ForgeOptions = {}): ResolvedForgeOp
     perSpriteGrid,
     mode,
     alphaThreshold,
+    despeckle,
     palette,
     colors,
     metric,
     outline,
     outlineMode,
     outlineExpand,
+    trim,
+    trimPadding,
     scale,
     align,
     dedupe,
